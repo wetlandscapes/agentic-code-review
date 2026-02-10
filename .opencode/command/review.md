@@ -1,0 +1,34 @@
+---
+description: "Run iterative review (writes docs/opencode/review/_current.md)"
+agent: review
+subtask: true
+---
+
+You are running the review workflow.
+
+Artifact (default): docs/opencode/review/_current.md
+- If the user provides artifact=PATH, use it (PATH must be under docs/opencode/review/).
+
+Options:
+- rounds=N (default: 2)
+- power=true (iterate until convergence; higher cost/latency)
+
+Inputs:
+
+$ARGUMENTS
+
+Git snapshot:
+
+!`git rev-parse --is-inside-work-tree >/dev/null 2>&1 && echo "git: yes" || echo "git: no"`
+
+!`git --no-pager status --porcelain=v1 -b 2>/dev/null || echo "[git status unavailable]"`
+
+!`git --no-pager diff --no-ext-diff --no-textconv --name-only 2>/dev/null || echo "[git diff unavailable]"`
+
+!`git --no-pager diff --no-ext-diff --no-textconv --name-only --cached 2>/dev/null || echo "[no staged changes or git unavailable]"`
+
+!`git --no-pager diff --no-ext-diff --no-textconv --stat 2>/dev/null || echo "[git diff --stat unavailable]"`
+
+!`git --no-pager diff --no-ext-diff --no-textconv --stat --cached 2>/dev/null || echo "[no staged changes or git unavailable]"`
+
+!`git --no-pager log -n 10 --oneline --decorate --no-color 2>/dev/null || echo "[git log unavailable]"`

@@ -1,0 +1,4 @@
+docs/opencode/**/_current.md
+docs/opencode/**/runs/**
+docs/opencode/.snapshots/**
+.DS_Store
