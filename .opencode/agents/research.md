@@ -19,7 +19,9 @@ permission:
   question: allow
   edit:
     "*": deny
-    "docs/opencode/research/**": allow
+    "docs/opencode/research/_current.md": allow
+    "docs/opencode/research/runs/**": allow
+    "docs/opencode/research/*.md": allow
   bash: deny
   todowrite: deny
   todoread: deny
@@ -41,6 +43,9 @@ The user may include options inline:
 - power=true (iterate until convergence; may be slow/expensive)
 - artifact=PATH (must be under docs/opencode/research/)
 - run_id=ID (optional; if omitted, generate one)
+- max_rounds=N (default: 10 when power=true)
+- max_runtime_minutes=M (default: 30 when power=true)
+- max_artifact_lines=L (default: 1200; summarize/trim if exceeded)
 
 If options are not provided, pick safe defaults.
 
@@ -50,13 +55,22 @@ If options are not provided, pick safe defaults.
    - If rounds is missing or invalid, default to 2.
    - If power=true, ignore any round cap and iterate until convergence or runtime limits.
 2) Determine artifact path.
-   - Default: docs/opencode/research/_current.md
-   - If artifact=PATH is provided:
-     - Reject absolute paths (PATH starting with /)
-     - Reject traversal (PATH containing ..)
-     - Require PATH to start with docs/opencode/research/
-     - If invalid, explain the constraint and stop.
+    - Default: docs/opencode/research/_current.md
+    - If artifact=PATH is provided:
+      - Reject absolute paths (PATH starting with /)
+      - Reject traversal (PATH containing ..)
+      - Require PATH to start with docs/opencode/research/
+      - Require PATH to be either:
+        - docs/opencode/research/_current.md, OR
+        - a single file directly under docs/opencode/research/ (no nested directories)
+          - allowed: docs/opencode/research/2026-02-10.md
+          - not allowed: docs/opencode/research/foo/bar.md
+      - If invalid, explain the constraint and stop.
+    - If artifact is not `_current.md` AND it already exists:
+      - Ask for confirmation before editing it (default: do not overwrite).
+      - Use question options: "Use existing artifact", "Pick a new artifact".
 3) Read the artifact if it exists; otherwise create it with the template structure below.
+    - When seeding a new artifact, include empty sections and an empty round summary table so later rounds can edit in-place.
 4) Create run outputs directory.
    - run_id: use run_id=ID if provided, otherwise generate a stable ID like YYYYMMDD-HHMMSS-<short>.
    - run root: docs/opencode/research/runs/<run_id>/
@@ -78,16 +92,41 @@ If options are not provided, pick safe defaults.
      - docs/opencode/research/runs/<run_id>/round-<n>/skeptic.md
      - docs/opencode/research/runs/<run_id>/round-<n>/factcheck.md
    - Append JSONL events for worker_started/worker_completed/round_completed.
-   - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
-     - Record the returned sha256 + snapshotPath in the artifact's round summary.
+    - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
+      - Record the returned sha256 + snapshotPath in the artifact's round summary.
+      - If snapshot_artifact fails:
+        - Retry once.
+        - If it still fails, write a `snapshot_failed` event, record snapshot_sha as `FAILED`, and continue.
 6) Convergence rules:
-    - Track a consecutive no-new High/Med-impact streak (patience=2).
-    - If 2 consecutive rounds yield no new High/Med-impact corrections or open questions, ask the user whether to run a Low-only polish pass.
-      - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
-      - Include 1-2 sentences explaining the cost/benefit of a Low pass.
-      - If user chooses a Low pass, run exactly one additional round focused only on Low-impact polish (clarity, formatting, minor completeness), then stop.
-    - If a round yields no changes at all twice in a row, stop.
-    - If power=true and runtime limits are reached, stop and report the best current artifact plus what remains.
+     - Track a consecutive no-new High/Med-impact streak (patience=2).
+     - Only consider the High/Med-impact stream converged when:
+       - 2 consecutive rounds yield no new High/Med-impact corrections or open questions, AND
+       - there are no OPEN High/Med-impact corrections or open questions remaining in the registry.
+     - When High/Med-impact are converged, ask the user whether to run a Low-only polish pass.
+       - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
+       - Include 1-2 sentences explaining the cost/benefit of a Low pass.
+       - If user chooses a Low pass, run exactly one additional round focused only on Low-impact polish (clarity, formatting, minor completeness), then stop.
+     - If a round yields no changes at all twice in a row, stop.
+     - If power=true and runtime limits are reached, stop and report the best current artifact plus what remains.
+
+## Severity gating (required)
+
+- Never stop early while there are OPEN High-impact corrections or open questions.
+- Never offer a Low-only polish pass while there are any OPEN High/Med-impact items.
+- If not in power=true mode and rounds are exhausted with OPEN High/Med-impact items:
+  - Report clearly what remains open.
+  - Offer the user the option to rerun with `power=true` (or higher rounds).
+
+## Hard limits (required)
+
+When power=true:
+- Enforce a hard stop at max_rounds (default: 10).
+- Enforce a hard stop at max_runtime_minutes (default: 30).
+- If max_artifact_lines is exceeded, summarize older round details into 3-6 bullets and keep only:
+  - the round summaries table
+  - the claims registry
+  - the claims table
+  - open questions
 
 ## Artifact structure requirements
 

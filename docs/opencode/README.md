@@ -29,9 +29,20 @@ If you want to keep a result, write it to a dated or named file under the same d
 - Run review: `/review <what to review> [rounds=N] [power=true] [artifact=docs/opencode/review/<file>.md]`
 - Run research: `/research <topic> [rounds=N] [power=true] [artifact=docs/opencode/research/<file>.md]`
 
+Additional options (power=true):
+
+- `max_rounds=N` (default: 10)
+- `max_runtime_minutes=M` (default: 30)
+
 Optional:
 
 - `run_id=ID` to group outputs under `docs/opencode/**/runs/ID/`
+
+Notes:
+
+- `artifact=` must be either the default `_current.md` or a single file directly under the directory (no nested subdirectories).
+  - OK: `docs/opencode/review/2026-02-10.md`
+  - Not OK: `docs/opencode/review/foo/bar.md`
 
 ### power=true
 
