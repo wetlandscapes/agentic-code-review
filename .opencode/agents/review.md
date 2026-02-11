@@ -141,12 +141,28 @@ Maintain a structured artifact to minimize repetition and improve convergence.
 - Every finding must have a stable ID.
 - ID format (required): `rev:<severity>:<category>:<path>:<anchor>:<slug>`
 
+### ID parsing rules (required)
+
+To parse a review finding ID:
+
+- Split on `:` with a maximum of 6 parts.
+- Fields:
+  - [0] `rev`
+  - [1] `severity`
+  - [2] `category`
+  - [3] `path`
+  - [4] `anchor`
+  - [5] `slug` (greedy; may contain additional `:`)
+
+This makes IDs parseable even if `slug` contains `:`.
+
 ### ID generation algorithm (required)
 
 1) `severity`: `H`, `M`, or `L` (first letter of High/Med/Low)
 2) `category`: choose one of: `security`, `logic`, `data`, `validation`, `reliability`, `policy`, `performance`, `tests`, `api`, `contract`, `schema`, `docs`, `clarity`, `limits`
 3) `path`: repo-relative file path for the primary location (for multi-file issues, pick the most central file)
 4) `anchor`: prefer a line range like `L34-L50`; otherwise a shortest-unique symbol name
+   - `anchor` must not contain `:`; if a symbol contains `:`, replace `:` with `-`
 5) `slug`: deterministic kebab-case summary, max 40 chars
    - normalize to lowercase
    - collapse whitespace

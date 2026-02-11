@@ -139,6 +139,19 @@ When power=true:
 - Every claim must have a stable ID.
 - ID format (required): `clm:<confidence>:<domain>:<slug>`
 
+### ID parsing rules (required)
+
+To parse a research claim ID:
+
+- Split on `:` with a maximum of 4 parts.
+- Fields:
+  - [0] `clm`
+  - [1] `confidence`
+  - [2] `domain`
+  - [3] `slug` (greedy; may contain additional `:`)
+
+This makes IDs parseable even if `slug` contains `:`.
+
 ### ID generation algorithm (required)
 
 1) `confidence`: `HIGH`, `MED`, or `LOW`
