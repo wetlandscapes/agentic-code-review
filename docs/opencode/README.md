@@ -35,7 +35,7 @@ Optional:
 
 ### power=true
 
-`power=true` iterates until convergence (no new High/Med findings in a round) or until runtime limits are hit.
+`power=true` iterates until convergence (no new High/Med findings for 2 consecutive rounds) or until runtime limits are hit.
 
 When High/Med converge, the orchestrator will ask whether you want a Low-only polish pass:
 

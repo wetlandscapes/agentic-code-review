@@ -7,11 +7,15 @@ function normalizePosix(p: string) {
   return p.replace(/\\/g, "/")
 }
 
-function requireUnder(rootRel: string, p: string) {
-  const root = normalizePosix(rootRel).replace(/\/+$/, "") + "/"
-  const target = normalizePosix(p)
-  if (!target.startsWith(root)) {
-    throw new Error(`path must be under ${rootRel}: ${p}`)
+function mustBeRelativePath(p: string, name: string) {
+  if (path.isAbsolute(p)) throw new Error(`${name}: absolute paths are not allowed`)
+  if (p.includes("\u0000")) throw new Error(`${name}: NUL byte is not allowed`)
+}
+
+function mustBeUnderRoot(fullPath: string, fullRoot: string, name: string) {
+  const root = fullRoot.endsWith(path.sep) ? fullRoot : fullRoot + path.sep
+  if (fullPath !== fullRoot && !fullPath.startsWith(root)) {
+    throw new Error(`${name}: path must be under ${fullRoot}`)
   }
 }
 
@@ -22,39 +26,66 @@ export default tool({
     snapshotDir: tool.schema
       .string()
       .optional()
-      .describe("Snapshot directory (default: docs/opencode/.snapshots)"),
+      .describe("Snapshot directory (default: docs/opencode/.snapshots; overrides are not allowed)"),
   },
   async execute(args, ctx) {
-    const artifactPath = normalizePosix(args.artifactPath)
-    const snapshotDir = normalizePosix(args.snapshotDir ?? "docs/opencode/.snapshots")
+    const artifactPathRel = normalizePosix(args.artifactPath)
+    const snapshotDirRel = normalizePosix(args.snapshotDir ?? "docs/opencode/.snapshots").replace(/\/+$/, "")
 
-    if (path.isAbsolute(artifactPath) || path.isAbsolute(snapshotDir)) {
-      throw new Error("absolute paths are not allowed")
+    mustBeRelativePath(artifactPathRel, "artifactPath")
+    mustBeRelativePath(snapshotDirRel, "snapshotDir")
+
+    // Defense-in-depth: snapshot output location is intentionally fixed.
+    if (snapshotDirRel !== "docs/opencode/.snapshots") {
+      throw new Error('snapshotDir must be "docs/opencode/.snapshots"')
     }
-    if (artifactPath.includes("..") || snapshotDir.includes("..")) {
-      throw new Error("path traversal is not allowed")
-    }
 
-    requireUnder("docs/opencode/", artifactPath)
-    requireUnder("docs/opencode/", snapshotDir + "/")
+    const allowedArtifactRoot = path.resolve(ctx.directory, "docs/opencode")
+    const allowedSnapshotRoot = path.resolve(ctx.directory, "docs/opencode/.snapshots")
 
-    const fullArtifact = path.join(ctx.directory, artifactPath)
-    const fullSnapshotDir = path.join(ctx.directory, snapshotDir)
+    const fullArtifact = path.resolve(ctx.directory, artifactPathRel)
+    mustBeUnderRoot(fullArtifact, allowedArtifactRoot, "artifactPath")
 
-    const content = await fs.readFile(fullArtifact, "utf-8")
-    const sha = createHash("sha256").update(content, "utf-8").digest("hex")
-    const snapshotPath = normalizePosix(path.join(snapshotDir, `${sha}.md`))
-    const fullSnapshot = path.join(ctx.directory, snapshotPath)
+    // Prevent symlink escapes for the artifact path.
+    const fullArtifactReal = await fs.realpath(fullArtifact)
+    const allowedArtifactRootReal = await fs.realpath(allowedArtifactRoot).catch(() => allowedArtifactRoot)
+    mustBeUnderRoot(fullArtifactReal, allowedArtifactRootReal, "artifactPath")
 
-    await fs.mkdir(fullSnapshotDir, { recursive: true })
-    await fs.writeFile(fullSnapshot, content, { encoding: "utf-8", flag: "wx" }).catch((err: any) => {
-      if (err && err.code === "EEXIST") return
-      throw err
-    })
+    // Ensure snapshot root exists and is a real directory (not a symlink).
+    await fs.mkdir(allowedSnapshotRoot, { recursive: true })
+    const snapStat = await fs.lstat(allowedSnapshotRoot)
+    if (snapStat.isSymbolicLink()) throw new Error("snapshot root must not be a symlink")
+    if (!snapStat.isDirectory()) throw new Error("snapshot root must be a directory")
 
-    return {
-      sha256: sha,
-      snapshotPath,
+    const fd = await fs.open(fullArtifactReal, "r")
+    try {
+      const content = await fd.readFile("utf-8")
+      const sha = createHash("sha256").update(content, "utf-8").digest("hex")
+
+      const fullSnapshot = path.join(allowedSnapshotRoot, `${sha}.md`)
+      mustBeUnderRoot(fullSnapshot, allowedSnapshotRoot, "snapshotPath")
+
+      const snapshotPath = normalizePosix(path.relative(ctx.directory, fullSnapshot))
+
+      try {
+        await fs.writeFile(fullSnapshot, content, { encoding: "utf-8", flag: "wx" })
+      } catch (err: any) {
+        if (err && err.code === "EEXIST") {
+          const existing = await fs.readFile(fullSnapshot, "utf-8")
+          if (existing !== content) {
+            throw new Error(`snapshot content mismatch for sha256=${sha}`)
+          }
+        } else {
+          throw err
+        }
+      }
+
+      return {
+        sha256: sha,
+        snapshotPath,
+      }
+    } finally {
+      await fd.close()
     }
   },
 })

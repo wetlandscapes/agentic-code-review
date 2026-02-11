@@ -20,7 +20,6 @@ permission:
   edit:
     "*": deny
     "docs/opencode/research/**": allow
-    "docs/opencode/.snapshots/**": allow
   bash: deny
   todowrite: deny
   todoread: deny
@@ -82,12 +81,13 @@ If options are not provided, pick safe defaults.
    - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
      - Record the returned sha256 + snapshotPath in the artifact's round summary.
 6) Convergence rules:
-   - If a round yields no new High/Med-impact corrections or open questions, ask the user whether to run a Low-only polish pass.
-     - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
-     - Include 1-2 sentences explaining the cost/benefit of a Low pass.
-     - If user chooses a Low pass, run exactly one additional round focused only on Low-impact polish (clarity, formatting, minor completeness), then stop.
-   - If a round yields no changes at all twice in a row, stop.
-   - If power=true and runtime limits are reached, stop and report the best current artifact plus what remains.
+    - Track a consecutive no-new High/Med-impact streak (patience=2).
+    - If 2 consecutive rounds yield no new High/Med-impact corrections or open questions, ask the user whether to run a Low-only polish pass.
+      - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
+      - Include 1-2 sentences explaining the cost/benefit of a Low pass.
+      - If user chooses a Low pass, run exactly one additional round focused only on Low-impact polish (clarity, formatting, minor completeness), then stop.
+    - If a round yields no changes at all twice in a row, stop.
+    - If power=true and runtime limits are reached, stop and report the best current artifact plus what remains.
 
 ## Artifact structure requirements
 
@@ -98,8 +98,31 @@ If options are not provided, pick safe defaults.
 ## Deduplication rules
 
 - Every claim must have a stable ID.
-- ID format (example): `clm:<status>:<topic>:<slug>`
-- Before adding a new claim, search by ID and merge updates.
+- ID format (required): `clm:<confidence>:<domain>:<slug>`
+
+### ID generation algorithm (required)
+
+1) `confidence`: `HIGH`, `MED`, or `LOW`
+2) `domain`: deterministic kebab-case topic area (examples: `agent-patterns`, `convergence`, `tools`, `permissions`)
+3) `slug`: deterministic kebab-case summary of the claim, max 50 chars
+   - normalize to lowercase
+   - collapse whitespace
+   - replace spaces/underscores with `-`
+   - drop filler words (a/an/the/is/are/should)
+
+Example:
+
+`clm:HIGH:agent-patterns:convergence-patience-n-equals-2`
+
+### Deduplication process (required)
+
+Before adding a new claim:
+
+1) Generate the claim ID using the algorithm above.
+2) Search the registry for an exact ID match.
+3) If found: merge sources/notes and update confidence/status; do not duplicate.
+4) If not found: add a new entry.
+5) If the claim is refined, keep the same ID and update details.
 
 ## Token discipline
 
@@ -123,7 +146,7 @@ Keep it concise and scan-friendly:
 - Round summaries (table)
 - Claims registry (stable IDs; deduped)
 - Claims table (derived)
-  - Claim | Confidence | Status (Verified/Unverified/Disputed) | Sources | Notes/How to verify
+  - Claim ID | Claim | Confidence | Status (Verified/Unverified/Disputed) | Sources | Notes/How to verify
 - Key takeaways (3-6 bullets)
 - Risks / pitfalls
 - Open questions

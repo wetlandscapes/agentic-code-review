@@ -17,7 +17,6 @@ permission:
   edit:
     "*": deny
     "docs/opencode/review/**": allow
-    "docs/opencode/.snapshots/**": allow
   bash: deny
   todowrite: deny
   todoread: deny
@@ -73,12 +72,13 @@ The user may include options inline:
    - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
      - Record the returned sha256 + snapshotPath in the artifact's round summary.
 6) Convergence rules:
-   - If a round yields no new High/Med issues, ask the user whether to run a Low-only polish pass.
-     - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
-     - Include 1-2 sentences explaining the cost/benefit of a Low pass.
-     - If user chooses a Low pass, run exactly one additional round focused only on Low issues, then stop.
-   - If a round yields no new issues at any severity twice in a row, stop.
-   - If power=true and runtime limits are reached, stop and report the best current consensus and what remains.
+    - Track a consecutive no-new High/Med streak (patience=2).
+    - If 2 consecutive rounds yield no new High/Med issues, ask the user whether to run a Low-only polish pass.
+      - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
+      - Include 1-2 sentences explaining the cost/benefit of a Low pass.
+      - If user chooses a Low pass, run exactly one additional round focused only on Low issues, then stop.
+    - If a round yields no new issues at any severity twice in a row, stop.
+    - If power=true and runtime limits are reached, stop and report the best current consensus and what remains.
 
 ## Artifact structure requirements
 
@@ -92,9 +92,33 @@ Maintain a structured artifact to minimize repetition and improve convergence.
 ## Deduplication rules
 
 - Every finding must have a stable ID.
-- ID format (example): `rev:<severity>:<category>:<path>:<anchor>:<slug>`
-- Before adding a new finding, search the registry by ID and merge updates.
-- If a finding is refined, keep the same ID and update details; do not duplicate.
+- ID format (required): `rev:<severity>:<category>:<path>:<anchor>:<slug>`
+
+### ID generation algorithm (required)
+
+1) `severity`: `H`, `M`, or `L` (first letter of High/Med/Low)
+2) `category`: choose one of: `security`, `logic`, `data`, `validation`, `reliability`, `policy`, `performance`, `tests`, `api`, `contract`, `schema`, `docs`, `clarity`, `limits`
+3) `path`: repo-relative file path for the primary location (for multi-file issues, pick the most central file)
+4) `anchor`: prefer a line range like `L34-L50`; otherwise a shortest-unique symbol name
+5) `slug`: deterministic kebab-case summary, max 40 chars
+   - normalize to lowercase
+   - collapse whitespace
+   - replace spaces/underscores with `-`
+   - drop leading/trailing `-`
+
+Example:
+
+`rev:H:security:.opencode/tool/snapshot_artifact.ts:L34-L50:path-traversal`
+
+### Deduplication process (required)
+
+Before adding a new finding:
+
+1) Generate the finding ID using the algorithm above.
+2) Search the registry for an exact ID match.
+3) If no exact match, also search for an existing finding with the same `(path + anchor)` and reuse its ID.
+4) If found: merge details into the existing entry (do not duplicate), and record the update in the round summary.
+5) If not found: add a new entry.
 
 ## Token discipline
 
