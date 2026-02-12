@@ -12,6 +12,9 @@ Artifact (default): docs/opencode/research/_current.md
 Options:
 - rounds=N (default: 2)
 - power=true (iterate until convergence; higher cost/latency)
+- max_rounds=N (default: 10 when power=true)
+- max_runtime_minutes=M (default: 30 when power=true)
+- max_artifact_lines=L (default: 1200)
 
 Inputs:
 

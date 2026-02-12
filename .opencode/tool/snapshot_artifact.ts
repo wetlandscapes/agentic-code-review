@@ -87,16 +87,17 @@ export default tool({
     const fd = await fs.open(fullArtifact, fsConstants.O_RDONLY | O_NOFOLLOW)
     try {
       // Validate the opened file descriptor resolves under docs/opencode/.
-      let fdPath: string
+      // Prefer procfs (Linux). Fallback to realpath-based validation when procfs is unavailable.
       try {
-        fdPath = stripDeletedSuffix(await fs.readlink(`/proc/self/fd/${fd.fd}`))
+        const fdPath = stripDeletedSuffix(await fs.readlink(`/proc/self/fd/${fd.fd}`))
+        mustBeUnderRoot(fdPath, allowedArtifactRootReal, "artifactPath")
       } catch {
-        throw new Error("unable to resolve opened file path via /proc; cannot safely validate artifactPath")
+        const fullArtifactReal = await fs.realpath(fullArtifact).catch(() => fullArtifact)
+        mustBeUnderRoot(fullArtifactReal, allowedArtifactRootReal, "artifactPath")
       }
-      mustBeUnderRoot(fdPath, allowedArtifactRootReal, "artifactPath")
 
-      const content = await fd.readFile("utf-8")
-      const sha = createHash("sha256").update(content, "utf-8").digest("hex")
+      const contentBuf = await fd.readFile()
+      const sha = createHash("sha256").update(contentBuf).digest("hex")
 
       const fullSnapshot = path.join(allowedSnapshotRoot, `${sha}.md`)
       mustBeUnderRoot(fullSnapshot, allowedSnapshotRoot, "snapshotPath")
@@ -107,7 +108,7 @@ export default tool({
       await ensureRealDirectory(allowedSnapshotRoot, "snapshot root")
 
       try {
-        await fs.writeFile(fullSnapshot, content, { encoding: "utf-8", flag: "wx" })
+        await fs.writeFile(fullSnapshot, contentBuf, { flag: "wx" })
       } catch (err) {
         if (errnoCode(err) !== "EEXIST") throw err
 
@@ -125,8 +126,8 @@ export default tool({
           if (!snapStat.isFile()) {
             throw new Error(`snapshot path is not a file for sha256=${sha}`)
           }
-          const existing = await snapFd.readFile("utf-8")
-          if (existing !== content) {
+          const existingBuf = await snapFd.readFile()
+          if (Buffer.compare(existingBuf, contentBuf) !== 0) {
             throw new Error(`snapshot content mismatch for sha256=${sha}`)
           }
         } finally {
@@ -134,10 +135,10 @@ export default tool({
         }
       }
 
-      return {
+      return JSON.stringify({
         sha256: sha,
         snapshotPath,
-      }
+      })
     } finally {
       await fd.close()
     }

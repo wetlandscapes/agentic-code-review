@@ -23,6 +23,15 @@ Focus:
 - identify ambiguous requirements and risky assumptions
 
 Output:
-- High/Med/Low issues, each with a concrete code pointer and a suggested fix
+
+Use this exact schema for each issue (required):
+
+- ID: `rev:<severity>:<category>:<path>:<anchor>:<slug>` (severity must be `H`, `M`, or `L`)
+- Severity: High | Med | Low
+- Category: one of `security`, `logic`, `data`, `validation`, `reliability`, `policy`, `performance`, `tests`, `api`, `contract`, `schema`, `docs`, `clarity`, `limits`
+- Location: `<path>:<anchor>`
+- What breaks: 1-2 sentences
+- Why it matters: 1-2 sentences
+- Suggested fix: 1-3 bullets
 
 Do not write files.

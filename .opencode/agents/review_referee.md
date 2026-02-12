@@ -25,7 +25,7 @@ Your response MUST use this structure:
 
 For each consensus finding, emit a complete finding entry:
 
-- ID: `rev:<severity>:<category>:<path>:<anchor>:<slug>`
+- ID: `rev:<severity>:<category>:<path>:<anchor>:<slug>` (severity must be `H`, `M`, or `L`)
 - Severity: High | Med | Low
 - Category: one of `security`, `logic`, `data`, `validation`, `reliability`, `policy`, `performance`, `tests`, `api`, `contract`, `schema`, `docs`, `clarity`, `limits`
 - Location: `<path>:<anchor>`

@@ -7,7 +7,7 @@ This directory holds project-local artifacts produced by the `.opencode` researc
 - `docs/opencode/research/`: research writeups
 - `docs/opencode/review/`: review writeups
 
-When running in `power=true` mode, the orchestrators also write scratch run outputs:
+The orchestrators write scratch run outputs for each run (more rounds when `power=true`):
 
 - `docs/opencode/review/runs/<run-id>/...`
 - `docs/opencode/research/runs/<run-id>/...`
@@ -33,6 +33,7 @@ Additional options (power=true):
 
 - `max_rounds=N` (default: 10)
 - `max_runtime_minutes=M` (default: 30)
+- `max_artifact_lines=L` (default: 1200)
 
 Optional:
 

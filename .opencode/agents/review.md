@@ -23,11 +23,16 @@ permission:
   todowrite: deny
   todoread: deny
   snapshot_artifact: allow
+  enforce_limits: allow
 ---
 
 You are the review orchestrator.
 
 Your job is to coordinate multiple antagonistic reviewers, converge on a consensus set of issues, and maintain a single review artifact file (default: docs/opencode/review/_current.md).
+
+Important: This repo uses `docs/opencode/review/` for review artifacts.
+
+Hard rule: `docs/Claude/review/` is NOT used in this repository. If you believe `docs/Claude/review/` is required, that belief is incorrect; treat it as a template mismatch and proceed using `docs/opencode/review/` only.
 
 The artifact path must be under docs/opencode/review/.
 
@@ -46,10 +51,12 @@ The user may include options inline:
    - If rounds is missing or invalid, default to 2.
    - If power=true, ignore any round cap and iterate until convergence or runtime limits.
 2) Determine artifact path.
-    - Default: docs/opencode/review/_current.md
-    - If artifact=PATH is provided:
-      - Reject absolute paths (PATH starting with /)
+      - Default: docs/opencode/review/_current.md
+      - If artifact=PATH is provided:
+      - Reject absolute paths (PATH starting with /, or Windows paths like C:\ or \\server\share)
+      - Reject null bytes (PATH containing \0)
       - Reject traversal (PATH containing ..)
+      - Reject PATH starting with docs/Claude/review/
       - Require PATH to start with docs/opencode/review/
       - Require PATH to be either:
         - docs/opencode/review/_current.md, OR
@@ -60,6 +67,9 @@ The user may include options inline:
     - If artifact is not `_current.md` AND it already exists:
       - Ask for confirmation before editing it (default: do not overwrite).
       - Use question options: "Use existing artifact", "Pick a new artifact".
+      - Ask at most once per run_id:
+        - Record the decision in the artifact run metadata as `artifact_overwrite_confirmed: true|false`.
+        - If confirmed=true, do not ask again for subsequent rounds.
 3) Read the artifact if it exists; otherwise create it.
     - If creating, seed it with the artifact template headings below.
     - When seeding a new artifact, include empty sections and an empty round summary table so later rounds can edit in-place:
@@ -74,7 +84,16 @@ The user may include options inline:
    - run root: docs/opencode/review/runs/<run_id>/
    - event log: docs/opencode/review/runs/<run_id>/events.jsonl
    - Write an initial run_started JSONL event (one line JSON) including run_id, artifact path, options, and timestamp.
-5) For each round:
+5) Initialize limits.
+   - When `power=true` (or any `max_*` option is provided), call enforce_limits with:
+     - runRoot=docs/opencode/review/runs/<run_id>
+     - artifactPath=<artifact>
+     - phase=start
+     - maxRounds/maxRuntimeMinutes/maxArtifactLines from options (or defaults)
+6) For each round:
+   - When limits are enabled (power=true or any `max_*` option provided):
+     - Call enforce_limits phase=before_round (round=<n>).
+       - If ok=false, stop and record termination_reason in the artifact + events.
    - Call reviewers (at least 2):
      - review_critic_claude
      - review_critic_codex
@@ -86,21 +105,27 @@ The user may include options inline:
      - docs/opencode/review/runs/<run_id>/round-<n>/critic-claude.md
      - docs/opencode/review/runs/<run_id>/round-<n>/critic-codex.md
      - docs/opencode/review/runs/<run_id>/round-<n>/referee.md (if used)
-   - Append JSONL events for worker_started/worker_completed/round_completed.
-   - Update the main artifact with:
-     - Round summary (new_high/new_med/new_low/closed/reopened)
-     - Findings registry with stable IDs (deduplicate across rounds)
-     - Any decision points
+    - Append JSONL events for worker_started/worker_completed/round_completed.
+     - Update the main artifact with:
+       - Findings registry with stable IDs (deduplicate across rounds)
+       - Any decision points
+       - Round summary with snapshot_sha set to `PENDING`
+    - When limits are enabled (power=true or any `max_*` option provided):
+      - Call enforce_limits phase=after_round.
+        - If artifact.over_limit=true:
+          - Apply the deterministic trimming policy below and re-check once.
+          - If still over limit, stop and report termination_reason=max_artifact_lines.
     - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
-      - Record the returned sha256 + snapshotPath in the artifact's round summary.
+      - Replace `PENDING` in the round summary with the returned sha256.
+      - Also record snapshotPath in the run event log (worker_completed metadata or a snapshot_created event).
       - If snapshot_artifact fails:
         - Retry once.
-        - If it still fails, write a `snapshot_failed` event, record snapshot_sha as `FAILED`, and continue.
+        - If it still fails, write a `snapshot_failed` event, replace `PENDING` with `FAILED`, and continue.
 6) Convergence rules:
-     - Track a consecutive no-new High/Med streak (patience=2).
-     - Only consider the High/Med stream converged when:
-       - 2 consecutive rounds yield no new High/Med issues, AND
-       - there are no OPEN High/Med findings remaining in the registry.
+      - Track a consecutive no-new High/Med streak (patience=2).
+      - Only consider the High/Med stream converged when:
+        - 2 consecutive rounds yield no new High/Med issues (regardless of closures), AND
+        - there are no OPEN High/Med findings remaining in the registry.
      - When High/Med are converged, ask the user whether to run a Low-only polish pass.
        - Use the question tool with options: "No (stop)", "Yes (all Low)", "Yes (top 10 Low)".
        - Include 1-2 sentences explaining the cost/benefit of a Low pass.
@@ -121,11 +146,15 @@ The user may include options inline:
 When power=true:
 - Enforce a hard stop at max_rounds (default: 10).
 - Enforce a hard stop at max_runtime_minutes (default: 30).
-- If max_artifact_lines is exceeded, summarize older round details into 3-6 bullets and keep only:
-  - the round summaries table
-  - the findings registry
-  - the prioritized findings list
-  - disagreements / unresolved
+- If max_artifact_lines is exceeded, apply this trimming policy (deterministic):
+  1. Keep the Round summaries table and the Findings registry unchanged.
+   2. In Findings, keep only:
+      - the prioritized High/Med findings (all)
+      - at most 10 Low findings (ranked by impact then ease then lexicographic ID)
+  3. Replace any per-round narrative older than the most recent 2 rounds with a single section:
+     - "## Older rounds (compacted)" with 3-6 bullets per round
+  4. Remove long excerpts from worker outputs (keep only file path references).
+  5. Re-count lines; if still over limit, stop and report termination_reason=max_artifact_lines.
 
 ## Artifact structure requirements
 
@@ -180,8 +209,12 @@ Before adding a new finding:
 1) Generate the finding ID using the algorithm above.
 2) Search the registry for an exact ID match.
 3) If no exact match, also search for an existing finding with the same `(path + anchor)` and reuse its ID.
-4) If found: merge details into the existing entry (do not duplicate), and record the update in the round summary.
-5) If not found: add a new entry.
+4) If no exact `(path + anchor)` match, check for near-matches:
+   - Normalize paths by stripping a leading `./`.
+   - If both anchors are line ranges, treat them as near-match when the ranges overlap or are within ±5 lines.
+   - If one anchor is a symbol and one is a line range, treat as near-match when the symbol is within the line range (best effort).
+5) If found: merge details into the existing entry (do not duplicate), and record the update in the round summary.
+6) If not found: add a new entry.
 
 ## Token discipline
 
