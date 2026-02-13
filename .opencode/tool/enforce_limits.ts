@@ -1,4 +1,5 @@
 import { tool } from "@opencode-ai/plugin"
+import { constants as fsConstants, createReadStream } from "fs"
 import * as fs from "fs/promises"
 import * as path from "path"
 
@@ -23,18 +24,8 @@ function errnoCode(err: unknown): string | undefined {
   return
 }
 
-async function ensureRealDirectory(dirPath: string, name: string) {
-  try {
-    const st = await fs.lstat(dirPath)
-    if (st.isSymbolicLink()) throw new Error(`${name} must not be a symlink`)
-    if (!st.isDirectory()) throw new Error(`${name} must be a directory`)
-  } catch (err) {
-    if (errnoCode(err) !== "ENOENT") throw err
-    await fs.mkdir(dirPath, { recursive: true })
-    const st = await fs.lstat(dirPath)
-    if (st.isSymbolicLink()) throw new Error(`${name} must not be a symlink`)
-    if (!st.isDirectory()) throw new Error(`${name} must be a directory`)
-  }
+function stripDeletedSuffix(p: string) {
+  return p.replace(/ \(deleted\)$/, "")
 }
 
 async function mkdirpNoSymlink(rootDir: string, fullTargetDir: string, name: string) {
@@ -95,6 +86,45 @@ type LimitsState = {
   rounds_started: number
 }
 
+function isSafeInt(n: unknown) {
+  return typeof n === "number" && Number.isFinite(n) && Number.isInteger(n)
+}
+
+function validateState(state: LimitsState, now: number): string | undefined {
+  if (!isSafeInt(state.started_at_ms) || !isSafeInt(state.rounds_started)) return "limits_state_invalid"
+  if (state.started_at_ms < 0) return "limits_state_invalid"
+  // Allow small clock skew but reject obviously bogus future timestamps.
+  if (state.started_at_ms > now + 10 * 60_000) return "limits_state_invalid"
+  if (state.rounds_started < 0 || state.rounds_started > 100_000) return "limits_state_invalid"
+  return
+}
+
+async function countLinesFromFd(filePath: string, fd: number): Promise<number> {
+  return await new Promise<number>((resolve, reject) => {
+    let sawData = false
+    let newlines = 0
+    const stream = createReadStream(filePath, { fd, autoClose: false })
+    stream.on("data", (chunk: Buffer) => {
+      sawData = true
+      for (let i = 0; i < chunk.length; i++) {
+        if (chunk[i] === 10) newlines++
+      }
+    })
+    stream.on("error", (err) => {
+      stream.destroy()
+      reject(err)
+    })
+    stream.on("end", () => {
+      // Match split("\n").length semantics:
+      // - empty file => 1
+      // - otherwise => (# of '\n') + 1
+      resolve(sawData ? newlines + 1 : 1)
+    })
+  })
+}
+
+const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
+
 export default tool({
   description: "Enforce review/research run hard limits (rounds/runtime/lines)",
   args: {
@@ -144,14 +174,25 @@ export default tool({
     const maxArtifactLines = clampInt(args.maxArtifactLines ?? 1200, 1, 50_000, "maxArtifactLines")
 
     const allowedRunsRoot = isReviewRun ? allowedReviewRuns : allowedResearchRuns
+    const allowedArtifactRoot = isReviewRun ? allowedReviewRoot : allowedResearchRoot
+
+    // Workspace boundary: never traverse symlinks under ctx.directory.
+    const workspaceReal = await fs.realpath(ctx.directory)
+
+    // Do not assume ctx.directory is non-symlink; use workspaceReal as the trust boundary.
+    await mkdirpNoSymlink(ctx.directory, allowedRunsRoot, "runs root")
+    await mkdirpNoSymlink(ctx.directory, allowedArtifactRoot, "artifact root")
+
+    const allowedRunsRootReal = await fs.realpath(allowedRunsRoot)
+    const allowedArtifactRootReal = await fs.realpath(allowedArtifactRoot)
+    mustBeUnderRoot(allowedRunsRootReal, workspaceReal, "runs root")
+    mustBeUnderRoot(allowedArtifactRootReal, workspaceReal, "artifact root")
 
     // Create runRoot safely: ensure we never traverse symlinks while creating directories.
-    await ensureRealDirectory(allowedRunsRoot, "runs root")
     await mkdirpNoSymlink(allowedRunsRoot, fullRunRoot, "runRoot")
 
-    // Defense-in-depth: reject symlink escapes for runRoot even if it already existed.
-    const allowedRunsRootReal = await fs.realpath(allowedRunsRoot).catch(() => allowedRunsRoot)
-    const fullRunRootReal = await fs.realpath(fullRunRoot).catch(() => fullRunRoot)
+    // Defense-in-depth: ensure runRoot stays under the runs root.
+    const fullRunRootReal = await fs.realpath(fullRunRoot)
     mustBeUnderRoot(fullRunRootReal, allowedRunsRootReal, "runRoot")
     const statePath = path.join(fullRunRoot, "limits.json")
     const now = Date.now()
@@ -160,17 +201,21 @@ export default tool({
     let state: LimitsState
 
     if (args.phase === "start") {
-      state = {
-        started_at_ms: now,
-        rounds_started: 0,
+      if (existing) {
+        const stateErr = validateState(existing, now)
+        if (!stateErr) {
+          return JSON.stringify({
+            ok: true,
+            phase: args.phase,
+            state: existing,
+            limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
+          })
+        }
       }
+
+      state = { started_at_ms: now, rounds_started: 0 }
       await writeJsonAtomic(statePath, state)
-      return JSON.stringify({
-        ok: true,
-        phase: args.phase,
-        state,
-        limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
-      })
+      return JSON.stringify({ ok: true, phase: args.phase, state, limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines } })
     }
 
     if (!existing) {
@@ -184,6 +229,17 @@ export default tool({
     }
 
     state = existing
+
+    const stateErr = validateState(state, now)
+    if (stateErr) {
+      return JSON.stringify({
+        ok: false,
+        phase: args.phase,
+        reason: stateErr,
+        state,
+        limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
+      })
+    }
 
     const elapsedMs = now - state.started_at_ms
     const elapsedMinutes = Math.floor(elapsedMs / 60000)
@@ -225,33 +281,92 @@ export default tool({
     }
 
     // after_round
-    let lines = 0
+    const noFollow = (fsConstants as Record<string, unknown>).O_NOFOLLOW
+    const O_NOFOLLOW = typeof noFollow === "number" ? noFollow : 0
+
+    let fh: fs.FileHandle | undefined
     try {
-      const lst = await fs.lstat(fullArtifact)
-      if (lst.isSymbolicLink()) {
-        throw new Error("artifactPath must not be a symlink")
-      }
-      const content = await fs.readFile(fullArtifact, "utf-8")
-      lines = content.split("\n").length
+      fh = await fs.open(fullArtifact, fsConstants.O_RDONLY | O_NOFOLLOW)
     } catch (err) {
       if (errnoCode(err) === "ENOENT") {
         // If artifact doesn't exist, treat as 0 lines.
-        lines = 0
-      } else {
-        throw err
+        return JSON.stringify({
+          ok: true,
+          phase: args.phase,
+          elapsedMinutes,
+          state,
+          limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
+          artifact: {
+            lines: 0,
+            over_limit: false,
+          },
+        })
       }
+      throw err
     }
 
-    return JSON.stringify({
-      ok: true,
-      phase: args.phase,
-      elapsedMinutes,
-      state,
-      limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
-      artifact: {
-        lines,
-        over_limit: lines > maxArtifactLines,
-      },
-    })
+    try {
+      const stFd = await fh.stat()
+      if (!stFd.isFile()) throw new Error("artifactPath must be a regular file")
+
+      if (stFd.size > MAX_ARTIFACT_BYTES) {
+        return JSON.stringify({
+          ok: false,
+          phase: args.phase,
+          reason: "artifact_too_large",
+          elapsedMinutes,
+          state,
+          limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
+          artifact: { bytes: stFd.size, max_bytes: MAX_ARTIFACT_BYTES },
+        })
+      }
+
+      // Validate the opened fd resolves under the expected artifact root.
+      let fdPath: string | undefined
+      try {
+        fdPath = stripDeletedSuffix(await fs.readlink(`/proc/self/fd/${fh.fd}`))
+      } catch (err) {
+        const code = errnoCode(err)
+        if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "EINVAL") throw err
+      }
+
+      if (fdPath) {
+        mustBeUnderRoot(fdPath, allowedArtifactRootReal, "artifactPath")
+      } else {
+        const fullArtifactReal = await fs.realpath(fullArtifact)
+        mustBeUnderRoot(fullArtifactReal, allowedArtifactRootReal, "artifactPath")
+        const stPath = await fs.stat(fullArtifactReal)
+        if (stPath.dev !== stFd.dev || stPath.ino !== stFd.ino) {
+          throw new Error("artifactPath fd identity mismatch")
+        }
+      }
+
+      const lines = await countLinesFromFd(fullArtifact, fh.fd)
+      return JSON.stringify({
+        ok: true,
+        phase: args.phase,
+        elapsedMinutes,
+        state,
+        limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
+        artifact: {
+          lines,
+          over_limit: lines > maxArtifactLines,
+        },
+      })
+    } catch (err) {
+      return JSON.stringify({
+        ok: false,
+        phase: args.phase,
+        reason: "artifact_check_failed",
+        elapsedMinutes,
+        state,
+        limits: { maxRounds, maxRuntimeMinutes, maxArtifactLines },
+        error: { code: errnoCode(err), message: String(err) },
+      })
+    } finally {
+      await fh.close()
+    }
+
+    // Unreachable (all after_round paths return above).
   },
 })

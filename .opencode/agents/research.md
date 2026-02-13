@@ -86,15 +86,16 @@ If options are not provided, pick safe defaults.
    - run root: docs/opencode/research/runs/<run_id>/
    - event log: docs/opencode/research/runs/<run_id>/events.jsonl
    - Write an initial run_started JSONL event (one line JSON) including run_id, artifact path, options, and timestamp.
-5) Initialize limits.
-   - Call enforce_limits with:
+ 5) Initialize limits.
+   - When `power=true` (or any `max_*` option is provided), call enforce_limits with:
      - runRoot=docs/opencode/research/runs/<run_id>
      - artifactPath=<artifact>
      - phase=start
      - maxRounds/maxRuntimeMinutes/maxArtifactLines from options (or defaults)
-6) Run rounds. In each round:
-   - Call enforce_limits phase=before_round (round=<n>).
-     - If ok=false, stop and record termination_reason in the artifact + events.
+ 6) Run rounds. In each round:
+   - When limits are enabled (power=true or any `max_*` option provided):
+     - Call enforce_limits phase=before_round (round=<n>).
+       - If ok=false, stop and record termination_reason in the artifact + events.
    - Call subagents as needed:
      - research_scout: gather sources and propose claims
        - research_scout may delegate one level deep to research_primary_sources and research_recency for focused checks.
@@ -111,16 +112,18 @@ If options are not provided, pick safe defaults.
      - docs/opencode/research/runs/<run_id>/round-<n>/skeptic.md
      - docs/opencode/research/runs/<run_id>/round-<n>/factcheck.md
     - Append JSONL events for worker_started/worker_completed/round_completed.
-     - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
-       - Replace `PENDING` in the round summary with the returned sha256.
-       - Also record snapshotPath in the run event log.
-       - If snapshot_artifact fails:
-         - Retry once.
-         - If it still fails, write a `snapshot_failed` event, replace `PENDING` with `FAILED`, and continue.
-    - Call enforce_limits phase=after_round.
-      - If artifact.over_limit=true:
-        - Apply the deterministic trimming policy below and re-check once.
-        - If still over limit, stop and report termination_reason=max_artifact_lines.
+    - When limits are enabled (power=true or any `max_*` option provided):
+      - Call enforce_limits phase=after_round.
+        - If ok=false, stop and report termination_reason=the returned reason.
+        - If artifact.over_limit=true:
+          - Apply the deterministic trimming policy below and re-check once.
+          - If still over limit, stop and report termination_reason=max_artifact_lines.
+    - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
+      - Replace `PENDING` in the round summary with the returned sha256.
+      - Also record snapshotPath in the run event log.
+      - If snapshot_artifact fails:
+        - Retry once.
+        - If it still fails, write a `snapshot_failed` event, replace `PENDING` with `FAILED`, and continue.
 6) Convergence rules:
      - Track a consecutive no-new High/Med-impact streak (patience=2).
      - Only consider the High/Med-impact stream converged when:
@@ -143,7 +146,7 @@ If options are not provided, pick safe defaults.
 
 ## Hard limits (required)
 
-When power=true:
+When limits are enabled (power=true or any max_* option provided):
 - Enforce a hard stop at max_rounds (default: 10).
 - Enforce a hard stop at max_runtime_minutes (default: 30).
 - If max_artifact_lines is exceeded, apply this trimming policy (deterministic):

@@ -112,6 +112,7 @@ The user may include options inline:
        - Round summary with snapshot_sha set to `PENDING`
     - When limits are enabled (power=true or any `max_*` option provided):
       - Call enforce_limits phase=after_round.
+        - If ok=false, stop and report termination_reason=the returned reason.
         - If artifact.over_limit=true:
           - Apply the deterministic trimming policy below and re-check once.
           - If still over limit, stop and report termination_reason=max_artifact_lines.
@@ -143,7 +144,7 @@ The user may include options inline:
 
 ## Hard limits (required)
 
-When power=true:
+When limits are enabled (power=true or any max_* option provided):
 - Enforce a hard stop at max_rounds (default: 10).
 - Enforce a hard stop at max_runtime_minutes (default: 30).
 - If max_artifact_lines is exceeded, apply this trimming policy (deterministic):

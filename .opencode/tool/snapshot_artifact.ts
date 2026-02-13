@@ -70,15 +70,22 @@ export default tool({
     const allowedArtifactRoot = path.resolve(ctx.directory, "docs/opencode")
     const allowedSnapshotRoot = path.resolve(ctx.directory, "docs/opencode/.snapshots")
 
+    const workspaceReal = await fs.realpath(ctx.directory)
+
+    // Ensure our trust roots are real directories under the workspace.
+    const artLst = await fs.lstat(allowedArtifactRoot)
+    if (artLst.isSymbolicLink()) throw new Error("artifact root must not be a symlink")
+    if (!artLst.isDirectory()) throw new Error("artifact root must be a directory")
+    const allowedArtifactRootReal = await fs.realpath(allowedArtifactRoot)
+    mustBeUnderRoot(allowedArtifactRootReal, workspaceReal, "artifact root")
+
+    await ensureRealDirectory(allowedSnapshotRoot, "snapshot root")
+    const allowedSnapshotRootReal = await fs.realpath(allowedSnapshotRoot)
+    mustBeUnderRoot(allowedSnapshotRootReal, workspaceReal, "snapshot root")
+
     const fullArtifact = path.resolve(ctx.directory, artifactPathRel)
     mustBeUnderRoot(fullArtifact, allowedArtifactRoot, "artifactPath")
 
-    const allowedArtifactRootReal = await fs.realpath(allowedArtifactRoot).catch(() => allowedArtifactRoot)
-
-    // Ensure snapshot root exists and is a real directory (not a symlink).
-    await ensureRealDirectory(allowedSnapshotRoot, "snapshot root")
-
-    const allowedSnapshotRootReal = await fs.realpath(allowedSnapshotRoot).catch(() => allowedSnapshotRoot)
     mustBeUnderRoot(allowedSnapshotRootReal, allowedArtifactRootReal, "snapshot root")
 
     const noFollow = (fsConstants as Record<string, unknown>).O_NOFOLLOW
@@ -86,14 +93,28 @@ export default tool({
 
     const fd = await fs.open(fullArtifact, fsConstants.O_RDONLY | O_NOFOLLOW)
     try {
+      const stFd = await fd.stat()
+      if (!stFd.isFile()) throw new Error("artifactPath must be a regular file")
+
       // Validate the opened file descriptor resolves under docs/opencode/.
       // Prefer procfs (Linux). Fallback to realpath-based validation when procfs is unavailable.
+      let fdPath: string | undefined
       try {
-        const fdPath = stripDeletedSuffix(await fs.readlink(`/proc/self/fd/${fd.fd}`))
+        fdPath = stripDeletedSuffix(await fs.readlink(`/proc/self/fd/${fd.fd}`))
+      } catch (err) {
+        const code = errnoCode(err)
+        if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "EINVAL") throw err
+      }
+
+      if (fdPath) {
         mustBeUnderRoot(fdPath, allowedArtifactRootReal, "artifactPath")
-      } catch {
-        const fullArtifactReal = await fs.realpath(fullArtifact).catch(() => fullArtifact)
+      } else {
+        const fullArtifactReal = await fs.realpath(fullArtifact)
         mustBeUnderRoot(fullArtifactReal, allowedArtifactRootReal, "artifactPath")
+        const stPath = await fs.stat(fullArtifactReal)
+        if (stPath.dev !== stFd.dev || stPath.ino !== stFd.ino) {
+          throw new Error("artifactPath fd identity mismatch")
+        }
       }
 
       const contentBuf = await fd.readFile()
