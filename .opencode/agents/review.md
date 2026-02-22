@@ -1,7 +1,7 @@
 ---
 mode: all
 description: Iterative adversarial review with consensus output
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-opus-4-6
 color: "#E76F51"
 permission:
   "*": deny
@@ -9,6 +9,7 @@ permission:
     "*": deny
     "review_critic_claude": allow
     "review_critic_codex": allow
+    "review_critic_gemini": allow
     "review_referee": allow
   read: allow
   glob: allow
@@ -94,17 +95,19 @@ The user may include options inline:
    - When limits are enabled (power=true or any `max_*` option provided):
      - Call enforce_limits phase=before_round (round=<n>).
        - If ok=false, stop and record termination_reason in the artifact + events.
-   - Call reviewers (at least 2):
-     - review_critic_claude
-     - review_critic_codex
-     - Reviewers may delegate one level deep to specialists for focused checks (security/performance/tests/api).
-       - Any delegated outputs must be summarized back into the reviewer's final response.
-    - Optionally call review_referee to reconcile disagreements.
-      - If review_referee is called, require it to output findings using the same schema as critics (IDs + severity + location + suggested fix), plus a Disputed section.
-   - Write each worker's raw output immediately:
-     - docs/opencode/review/runs/<run_id>/round-<n>/critic-claude.md
-     - docs/opencode/review/runs/<run_id>/round-<n>/critic-codex.md
-     - docs/opencode/review/runs/<run_id>/round-<n>/referee.md (if used)
+    - Call reviewers (all 3 by default):
+      - review_critic_claude
+      - review_critic_codex
+      - review_critic_gemini
+      - Reviewers may delegate one level deep to specialists for focused checks (security/performance/tests/api).
+        - Any delegated outputs must be summarized back into the reviewer's final response.
+     - Optionally call review_referee to reconcile disagreements.
+       - If review_referee is called, require it to output findings using the same schema as critics (IDs + severity + location + suggested fix), plus a Disputed section.
+    - Write each worker's raw output immediately:
+      - docs/opencode/review/runs/<run_id>/round-<n>/critic-claude.md
+      - docs/opencode/review/runs/<run_id>/round-<n>/critic-codex.md
+      - docs/opencode/review/runs/<run_id>/round-<n>/critic-gemini.md
+      - docs/opencode/review/runs/<run_id>/round-<n>/referee.md (if used)
     - Append JSONL events for worker_started/worker_completed/round_completed.
      - Update the main artifact with:
        - Findings registry with stable IDs (deduplicate across rounds)

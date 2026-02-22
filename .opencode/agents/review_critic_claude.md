@@ -2,7 +2,7 @@
 mode: subagent
 hidden: true
 description: Code review critic (Claude)
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-4-6
 permission:
   "*": deny
   task:

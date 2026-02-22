@@ -2,7 +2,7 @@
 mode: subagent
 hidden: true
 description: Verify claims against sources; flag unverifiable items
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-4-6
 permission:
   "*": deny
   read: allow

@@ -2,7 +2,7 @@
 mode: subagent
 hidden: true
 description: Performance-focused reviewer
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-4-6
 permission:
   "*": deny
   read: allow

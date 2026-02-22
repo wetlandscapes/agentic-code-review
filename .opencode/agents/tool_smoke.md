@@ -1,5 +1,6 @@
 ---
 mode: all
+hidden: true
 description: Tool smoke test (snapshot + limits)
 model: anthropic/claude-haiku-4-5
 permission:

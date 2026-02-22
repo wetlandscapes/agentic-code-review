@@ -2,7 +2,7 @@
 mode: subagent
 hidden: true
 description: Find gaps, counterexamples, and outdated assumptions
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-4-6
 permission:
   "*": deny
   read: allow

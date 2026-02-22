@@ -2,7 +2,7 @@
 mode: subagent
 hidden: true
 description: Check claim recency and version sensitivity
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-4-6
 permission:
   "*": deny
   webfetch: allow

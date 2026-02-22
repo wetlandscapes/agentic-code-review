@@ -1,7 +1,7 @@
 ---
 mode: all
 description: Iterative research with verification
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-4-6
 color: "#2A9D8F"
 permission:
   "*": deny
