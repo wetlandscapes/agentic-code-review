@@ -9,7 +9,7 @@ permission:
     "*": deny
     "review_critic_claude": allow
     "review_critic_codex": allow
-    "review_critic_gemini": allow
+    "review_critic_pickle": allow
     "review_referee": allow
   read: allow
   glob: allow
@@ -119,7 +119,7 @@ The user may include options inline:
     - Call reviewers (all 3 by default), each with timeout=worker_timeout_seconds:
       - review_critic_claude
       - review_critic_codex
-      - review_critic_gemini
+      - review_critic_pickle
       - Reviewers may delegate one level deep to specialists for focused checks (security/performance/tests/api).
         - Any delegated outputs must be summarized back into the reviewer's final response.
       - On worker timeout/error:
@@ -136,7 +136,7 @@ The user may include options inline:
     - Write each worker's raw output immediately:
       - docs/code-review/review/runs/<run_id>/round-<n>/critic-claude.md
       - docs/code-review/review/runs/<run_id>/round-<n>/critic-codex.md
-      - docs/code-review/review/runs/<run_id>/round-<n>/critic-gemini.md
+      - docs/code-review/review/runs/<run_id>/round-<n>/critic-pickle.md
       - docs/code-review/review/runs/<run_id>/round-<n>/referee.md (if used)
     - Append JSONL events for worker_started/worker_completed/round_completed.
       - worker_completed should include duration_seconds and, when available, tokens_input/tokens_output/cost_usd/model.

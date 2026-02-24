@@ -1,8 +1,8 @@
 ---
 mode: subagent
 hidden: true
-description: Code review critic (Gemini 2.5 Pro)
-model: google/gemini-2.5-pro
+description: Code review critic (Big Pickle)
+model: opencode/big-pickle
 permission:
   "*": deny
   task:

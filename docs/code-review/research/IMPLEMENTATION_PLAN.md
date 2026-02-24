@@ -88,8 +88,8 @@ Add worker-level timeouts and explicit error handling policies.
 **Replace:**
 ```markdown
 Run rounds. In each round:
-  - Call review_critic_claude, review_critic_codex, review_critic_gemini (in parallel or sequential)
-  - Write raw outputs to docs/code-review/review/runs/<run_id>/round-<n>/{critic-claude.md, critic-codex.md, critic-gemini.md}
+  - Call review_critic_claude, review_critic_codex, review_critic_pickle (in parallel or sequential)
+  - Write raw outputs to docs/code-review/review/runs/<run_id>/round-<n>/{critic-claude.md, critic-codex.md, critic-pickle.md}
   - Optionally call review_referee...
   - Update artifact...
   - Append JSONL events...
@@ -98,12 +98,12 @@ Run rounds. In each round:
 **With:**
 ```markdown
 Run rounds. In each round:
-  - Call review_critic_claude, review_critic_codex, review_critic_gemini with per-worker timeout (default: 5 minutes per critic)
+  - Call review_critic_claude, review_critic_codex, review_critic_pickle with per-worker timeout (default: 5 minutes per critic)
   - Error handling policy:
     - **Worker timeout:** If critic exceeds timeout, write `worker_timeout` event, skip that critic, continue with remaining critics
     - **Worker exception:** If critic throws (network error, API error, invalid output), write `worker_failed` event with error details, skip that critic
     - **Minimum viable round:** Require at least 1 critic success per round; if all 3 critics fail, abort run with `termination_reason=all_critics_failed`
-  - Write raw outputs to docs/code-review/review/runs/<run_id>/round-<n>/{critic-claude.md, critic-codex.md, critic-gemini.md}
+  - Write raw outputs to docs/code-review/review/runs/<run_id>/round-<n>/{critic-claude.md, critic-codex.md, critic-pickle.md}
     - For failed/timed-out critics, write error log file: `critic-<name>-error.log`
   - Call review_referee according to `referee_mode` (only if 2+ critics succeeded)
   - Update artifact (mark findings from failed critics as `source=<critic> [INCOMPLETE]`)
@@ -475,7 +475,7 @@ Add required cost fields to event schema + budget enforcement.
     "workers": {
       "review_critic_claude": {"count": 2, "total_cost_usd": 0.91},
       "review_critic_codex": {"count": 2, "total_cost_usd": 0.78},
-      "review_critic_gemini": {"count": 2, "total_cost_usd": 0.65},
+      "review_critic_pickle": {"count": 2, "total_cost_usd": 0.65},
       "review_referee": {"count": 1, "total_cost_usd": 0.11}
     }
   }
