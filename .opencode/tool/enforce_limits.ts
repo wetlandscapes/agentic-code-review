@@ -128,8 +128,8 @@ const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
 export default tool({
   description: "Enforce review/research run hard limits (rounds/runtime/lines)",
   args: {
-    runRoot: tool.schema.string().describe("Run root directory (must be under docs/opencode/{review,research}/runs/)") ,
-    artifactPath: tool.schema.string().describe("Artifact path (must be under docs/opencode/{review,research}/)") ,
+    runRoot: tool.schema.string().describe("Run root directory (must be under docs/code-review/{review,research}/runs/)") ,
+    artifactPath: tool.schema.string().describe("Artifact path (must be under docs/code-review/{review,research}/)") ,
     phase: tool.schema.enum(["start", "before_round", "after_round"]).describe("Which check to run"),
     round: tool.schema.number().int().optional().describe("Current round number (1-based)") ,
     maxRounds: tool.schema.number().int().optional().describe("Maximum rounds (default: 10)") ,
@@ -150,10 +150,10 @@ export default tool({
     const fullRunRoot = path.resolve(ctx.directory, runRootRel)
     const fullArtifact = path.resolve(ctx.directory, artifactRel)
 
-    const allowedReviewRuns = path.resolve(ctx.directory, "docs/opencode/review/runs")
-    const allowedResearchRuns = path.resolve(ctx.directory, "docs/opencode/research/runs")
-    const allowedReviewRoot = path.resolve(ctx.directory, "docs/opencode/review")
-    const allowedResearchRoot = path.resolve(ctx.directory, "docs/opencode/research")
+    const allowedReviewRuns = path.resolve(ctx.directory, "docs/code-review/review/runs")
+    const allowedResearchRuns = path.resolve(ctx.directory, "docs/code-review/research/runs")
+    const allowedReviewRoot = path.resolve(ctx.directory, "docs/code-review/review")
+    const allowedResearchRoot = path.resolve(ctx.directory, "docs/code-review/research")
 
     // Disallow using the runs root itself (must be a subdirectory).
     if (fullRunRoot === allowedReviewRuns || fullRunRoot === allowedResearchRuns) {
@@ -163,7 +163,7 @@ export default tool({
     const isReviewRun = fullRunRoot.startsWith(allowedReviewRuns + path.sep)
     const isResearchRun = fullRunRoot.startsWith(allowedResearchRuns + path.sep)
     if (!isReviewRun && !isResearchRun) {
-      throw new Error("runRoot must be under docs/opencode/review/runs/ or docs/opencode/research/runs/")
+      throw new Error("runRoot must be under docs/code-review/review/runs/ or docs/code-review/research/runs/")
     }
 
     if (isReviewRun) mustBeUnderRoot(fullArtifact, allowedReviewRoot, "artifactPath")

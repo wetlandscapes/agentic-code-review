@@ -1,4 +1,4 @@
-docs/opencode/**/_current.md
-docs/opencode/**/runs/**
-docs/opencode/.snapshots/**
+docs/code-review/**/_current.md
+docs/code-review/**/runs/**
+docs/code-review/.snapshots/**
 .DS_Store

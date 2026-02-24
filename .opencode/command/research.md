@@ -1,13 +1,13 @@
 ---
-description: "Run iterative research (writes docs/opencode/research/_current.md)"
+description: "Run iterative research (writes docs/code-review/research/_current.md)"
 agent: research
 subtask: true
 ---
 
 You are running the research workflow.
 
-Artifact (default): docs/opencode/research/_current.md
-- If the user provides artifact=PATH, use it (PATH must be under docs/opencode/research/).
+Artifact (default): docs/code-review/research/_current.md
+- If the user provides artifact=PATH, use it (PATH must be under docs/code-review/research/).
 
 Options:
 - rounds=N (default: 2)

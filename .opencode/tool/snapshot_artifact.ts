@@ -47,28 +47,28 @@ async function ensureRealDirectory(dirPath: string, name: string) {
 }
 
 export default tool({
-  description: "Create a content-addressed snapshot of a docs/opencode artifact",
+  description: "Create a content-addressed snapshot of a docs/code-review artifact",
   args: {
-    artifactPath: tool.schema.string().describe("Path to artifact (must be under docs/opencode/)"),
+    artifactPath: tool.schema.string().describe("Path to artifact (must be under docs/code-review/)"),
     snapshotDir: tool.schema
       .string()
       .optional()
-      .describe("Snapshot directory (default: docs/opencode/.snapshots; overrides are not allowed)"),
+      .describe("Snapshot directory (default: docs/code-review/.snapshots; overrides are not allowed)"),
   },
   async execute(args, ctx) {
     const artifactPathRel = normalizePosix(args.artifactPath)
-    const snapshotDirRel = normalizePosix(args.snapshotDir ?? "docs/opencode/.snapshots").replace(/\/+$/, "")
+    const snapshotDirRel = normalizePosix(args.snapshotDir ?? "docs/code-review/.snapshots").replace(/\/+$/, "")
 
     mustBeRelativePath(artifactPathRel, "artifactPath")
     mustBeRelativePath(snapshotDirRel, "snapshotDir")
 
     // Defense-in-depth: snapshot output location is intentionally fixed.
-    if (snapshotDirRel !== "docs/opencode/.snapshots") {
-      throw new Error('snapshotDir must be "docs/opencode/.snapshots"')
+    if (snapshotDirRel !== "docs/code-review/.snapshots") {
+      throw new Error('snapshotDir must be "docs/code-review/.snapshots"')
     }
 
-    const allowedArtifactRoot = path.resolve(ctx.directory, "docs/opencode")
-    const allowedSnapshotRoot = path.resolve(ctx.directory, "docs/opencode/.snapshots")
+    const allowedArtifactRoot = path.resolve(ctx.directory, "docs/code-review")
+    const allowedSnapshotRoot = path.resolve(ctx.directory, "docs/code-review/.snapshots")
 
     const workspaceReal = await fs.realpath(ctx.directory)
 
@@ -96,7 +96,7 @@ export default tool({
       const stFd = await fd.stat()
       if (!stFd.isFile()) throw new Error("artifactPath must be a regular file")
 
-      // Validate the opened file descriptor resolves under docs/opencode/.
+      // Validate the opened file descriptor resolves under docs/code-review/.
       // Prefer procfs (Linux). Fallback to realpath-based validation when procfs is unavailable.
       let fdPath: string | undefined
       try {

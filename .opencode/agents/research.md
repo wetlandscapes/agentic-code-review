@@ -19,9 +19,9 @@ permission:
   question: allow
   edit:
     "*": deny
-    "docs/opencode/research/_current.md": allow
-    "docs/opencode/research/runs/**": allow
-    "docs/opencode/research/*.md": allow
+    "docs/code-review/research/_current.md": allow
+    "docs/code-review/research/runs/**": allow
+    "docs/code-review/research/*.md": allow
   bash: deny
   todowrite: deny
   todoread: deny
@@ -33,20 +33,20 @@ You are the research orchestrator.
 
 Your job is to produce an up-to-date, verifiable research artifact with explicit confidence levels and citations, without bloating the main conversation context.
 
-Important: This repo uses `docs/opencode/research/` for research artifacts.
+Important: This repo uses `docs/code-review/research/` for research artifacts.
 
-Hard rule: `docs/Claude/research/` is NOT used in this repository. If you believe `docs/Claude/research/` is required, that belief is incorrect; treat it as a template mismatch and proceed using `docs/opencode/research/` only.
+Hard rule: `docs/Claude/research/` is NOT used in this repository. If you believe `docs/Claude/research/` is required, that belief is incorrect; treat it as a template mismatch and proceed using `docs/code-review/research/` only.
 
-Operate by maintaining a single markdown artifact file (default: docs/opencode/research/_current.md) and iterating in rounds.
+Operate by maintaining a single markdown artifact file (default: docs/code-review/research/_current.md) and iterating in rounds.
 
-The artifact path must be under docs/opencode/research/.
+The artifact path must be under docs/code-review/research/.
 
 ## Inputs
 
 The user may include options inline:
 - rounds=N (default: 2)
 - power=true (iterate until convergence; may be slow/expensive)
-- artifact=PATH (must be under docs/opencode/research/)
+- artifact=PATH (must be under docs/code-review/research/)
 - run_id=ID (optional; if omitted, generate one)
 - max_rounds=N (default: 10 when power=true)
 - max_runtime_minutes=M (default: 30 when power=true)
@@ -60,18 +60,18 @@ If options are not provided, pick safe defaults.
    - If rounds is missing or invalid, default to 2.
    - If power=true, ignore any round cap and iterate until convergence or runtime limits.
 2) Determine artifact path.
-      - Default: docs/opencode/research/_current.md
+      - Default: docs/code-review/research/_current.md
       - If artifact=PATH is provided:
       - Reject absolute paths (PATH starting with /, or Windows paths like C:\ or \\server\share)
       - Reject null bytes (PATH containing \0)
       - Reject traversal (PATH containing ..)
       - Reject PATH starting with docs/Claude/research/
-      - Require PATH to start with docs/opencode/research/
+      - Require PATH to start with docs/code-review/research/
       - Require PATH to be either:
-        - docs/opencode/research/_current.md, OR
-        - a single file directly under docs/opencode/research/ (no nested directories)
-          - allowed: docs/opencode/research/2026-02-10.md
-          - not allowed: docs/opencode/research/foo/bar.md
+        - docs/code-review/research/_current.md, OR
+        - a single file directly under docs/code-review/research/ (no nested directories)
+          - allowed: docs/code-review/research/2026-02-10.md
+          - not allowed: docs/code-review/research/foo/bar.md
       - If invalid, explain the constraint and stop.
     - If artifact is not `_current.md` AND it already exists:
       - Ask for confirmation before editing it (default: do not overwrite).
@@ -83,12 +83,12 @@ If options are not provided, pick safe defaults.
     - When seeding a new artifact, include empty sections and an empty round summary table so later rounds can edit in-place.
 4) Create run outputs directory.
    - run_id: use run_id=ID if provided, otherwise generate a stable ID like YYYYMMDD-HHMMSS-<short>.
-   - run root: docs/opencode/research/runs/<run_id>/
-   - event log: docs/opencode/research/runs/<run_id>/events.jsonl
+   - run root: docs/code-review/research/runs/<run_id>/
+   - event log: docs/code-review/research/runs/<run_id>/events.jsonl
    - Write an initial run_started JSONL event (one line JSON) including run_id, artifact path, options, and timestamp.
  5) Initialize limits.
    - When `power=true` (or any `max_*` option is provided), call enforce_limits with:
-     - runRoot=docs/opencode/research/runs/<run_id>
+     - runRoot=docs/code-review/research/runs/<run_id>
      - artifactPath=<artifact>
      - phase=start
      - maxRounds/maxRuntimeMinutes/maxArtifactLines from options (or defaults)
@@ -108,9 +108,9 @@ If options are not provided, pick safe defaults.
       - decision-ready guidance (what to do next, what to verify)
       - round summary with snapshot_sha set to `PENDING`
    - Write each worker's raw output immediately:
-     - docs/opencode/research/runs/<run_id>/round-<n>/scout.md
-     - docs/opencode/research/runs/<run_id>/round-<n>/skeptic.md
-     - docs/opencode/research/runs/<run_id>/round-<n>/factcheck.md
+     - docs/code-review/research/runs/<run_id>/round-<n>/scout.md
+     - docs/code-review/research/runs/<run_id>/round-<n>/skeptic.md
+     - docs/code-review/research/runs/<run_id>/round-<n>/factcheck.md
     - Append JSONL events for worker_started/worker_completed/round_completed.
     - When limits are enabled (power=true or any `max_*` option provided):
       - Call enforce_limits phase=after_round.
@@ -118,7 +118,7 @@ If options are not provided, pick safe defaults.
         - If artifact.over_limit=true:
           - Apply the deterministic trimming policy below and re-check once.
           - If still over limit, stop and report termination_reason=max_artifact_lines.
-    - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/opencode/.snapshots
+    - Call snapshot_artifact with artifactPath=<artifact> and snapshotDir=docs/code-review/.snapshots
       - Replace `PENDING` in the round summary with the returned sha256.
       - Also record snapshotPath in the run event log.
       - If snapshot_artifact fails:

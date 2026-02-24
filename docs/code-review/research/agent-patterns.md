@@ -2,7 +2,7 @@
 
 ## Context
 
-This research examines production-ready multi-agent patterns for research and code review systems. Focus areas include orchestrator-worker architectures, artifact versioning, convergence detection, consensus mechanisms, and human-in-the-loop integration. The goal is to identify 5-10 concrete, actionable improvements for the opencode-review repository's current review/research workflow.
+This research examines production-ready multi-agent patterns for research and code review systems. Focus areas include orchestrator-worker architectures, artifact versioning, convergence detection, consensus mechanisms, and human-in-the-loop integration. The goal is to identify 5-10 concrete, actionable improvements for the agentic-code-review repository's current review/research workflow.
 
 **Research Date:** February 9, 2026  
 **Sources Analyzed:** AutoGPT, LangGraph, CrewAI, MetaGPT, Sourcery, Sweep, CodeRabbit, academic papers (AutoGen), Anthropic agent guide, LangChain blog
@@ -29,16 +29,16 @@ This research examines production-ready multi-agent patterns for research and co
 | Claim | Confidence | Status | Sources | Notes/How to verify |
 |-------|-----------|---------|---------|---------------------|
 | Simple composable patterns outperform complex frameworks in production | HIGH | Verified | Anthropic blog, LangGraph docs | Anthropic: "most successful implementations weren't using complex frameworks"; repeated in customer case studies |
-| Convergence detection should use "no new High/Med issues for N rounds" | HIGH | Verified | opencode-review review.md, industry practice | Already implemented in .opencode/agents/review.md:56-60; matches pattern in production tools |
+| Convergence detection should use "no new High/Med issues for N rounds" | HIGH | Verified | agentic-code-review review.md, industry practice | Already implemented in .opencode/agents/review.md:56-60; matches pattern in production tools |
 | Agent-Computer Interface (ACI) design requires equal effort to HCI | HIGH | Verified | Anthropic blog Appendix 2 | Direct quote: "plan to invest just as much effort in creating good agent-computer interfaces"; backed by SWE-bench case study |
 | Shared scratchpad increases context but risks verbosity; isolated scratchpad reduces noise | HIGH | Verified | LangGraph multi-agent blog | Demonstrated in "Multi Agent Collaboration" vs "Agent Supervisor" patterns |
-| Multi-model consensus (adversarial review) improves accuracy over single-model | MED | Verified | CodeRabbit, opencode-review design | CodeRabbit uses GPT-3.5-turbo for summary + GPT-4 for review; opencode has review_critic_claude + review_critic_codex |
+| Multi-model consensus (adversarial review) improves accuracy over single-model | MED | Verified | CodeRabbit, agentic-code-review design | CodeRabbit uses GPT-3.5-turbo for summary + GPT-4 for review; opencode has review_critic_claude + review_critic_codex |
 | Tool documentation is more important than system prompts for agent accuracy | HIGH | Verified | Anthropic blog | "we spent more time optimizing our tools than the overall prompt" in SWE-bench implementation |
-| Hierarchical teams (supervisor → sub-agents → sub-sub-agents) scale better than flat architectures | MED | Partially verified | LangGraph hierarchical teams, MetaGPT | Demonstrated in LangGraph; MetaGPT uses SOP-based hierarchy. Not yet stress-tested at scale in opencode-review |
+| Hierarchical teams (supervisor → sub-agents → sub-sub-agents) scale better than flat architectures | MED | Partially verified | LangGraph hierarchical teams, MetaGPT | Demonstrated in LangGraph; MetaGPT uses SOP-based hierarchy. Not yet stress-tested at scale in agentic-code-review |
 | Artifact versioning should use content-addressed snapshots, not timestamps | MED | Unverified | Industry practice (git-like) | Common in version control; no explicit source found. Recommendation: test with content hashing in opencode |
 | Parallelization (voting/sectioning) reduces latency and increases confidence | HIGH | Verified | LangGraph parallelization, Anthropic voting example | Anthropic: "LLMs generally perform better when each consideration is handled by a separate LLM call" |
 | "State machines = labeled directed graphs" enables formal verification | MED | Verified | Anthropic blog, LangGraph design | Anthropic explicitly calls out state machine equivalence; enables provable termination bounds |
-| Permission models (allow/deny per tool) are critical for safety in autonomous agents | HIGH | Verified | opencode-review review.md, Anthropic guardrails | Already implemented in .opencode/agents/review.md:6-22; Anthropic recommends sandboxing |
+| Permission models (allow/deny per tool) are critical for safety in autonomous agents | HIGH | Verified | agentic-code-review review.md, Anthropic guardrails | Already implemented in .opencode/agents/review.md:6-22; Anthropic recommends sandboxing |
 | Evaluator-optimizer loops improve quality when clear criteria exist | HIGH | Verified | Anthropic blog, industry practice | Anthropic: "effective when we have clear evaluation criteria, and when iterative refinement provides measurable value" |
 | "Light model for summary, heavy model for reasoning" optimizes cost/quality tradeoff | HIGH | Verified | CodeRabbit, Anthropic recommendations | CodeRabbit: GPT-3.5-turbo summary + GPT-4 review; Anthropic: "recommend using gpt-3.5-turbo for lighter tasks...gpt-4 for complex review" |
 | Router patterns should classify first, then delegate to specialized agents | HIGH | Verified | LangGraph routing, Anthropic blog | Anthropic: "Routing works well for complex tasks where there are distinct categories that are better handled separately" |
@@ -59,7 +59,7 @@ This research examines production-ready multi-agent patterns for research and co
 **Production Examples:**
 - **Anthropic SWE-bench agent:** Orchestrator determines which files to edit; worker agents handle individual file modifications
 - **LangGraph Agent Supervisor:** Supervisor routes to agents with specialized tools (search, code, analysis)
-- **opencode-review:** Main review agent orchestrates review_critic_claude, review_critic_codex, review_referee
+- **agentic-code-review:** Main review agent orchestrates review_critic_claude, review_critic_codex, review_referee
 
 **Key Design Decisions:**
 
@@ -102,7 +102,7 @@ def orchestrator(task):
 
 **Production Examples:**
 - **CodeRabbit:** GPT-3.5-turbo + GPT-4 for different analysis depths
-- **opencode-review:** review_critic_claude (Sonnet 4.5) + review_critic_codex (hypothetical second model) + review_referee for tie-breaking
+- **agentic-code-review:** review_critic_claude (Sonnet 4.5) + review_critic_codex (hypothetical second model) + review_referee for tie-breaking
 - **Voting (Anthropic example):** Multiple prompts review code for vulnerabilities; flag if N/M agree
 
 **Key Design Decisions:**
@@ -111,8 +111,8 @@ def orchestrator(task):
 |--------|---------|----------------|---------|
 | **Reviewer Count** | 2 (adversarial) vs. 3+ (voting) | 2 for critique loops; 3+ for high-confidence classification | Anthropic parallelization section |
 | **Model Diversity** | Same model, different prompts vs. Different models | Different models for orthogonal perspectives; same model for prompt ablation | CodeRabbit practice |
-| **Disagreement Resolution** | Majority vote vs. Referee agent vs. Human escalation | Referee for Low/Med; human for High | opencode-review design |
-| **Convergence Metric** | No new High/Med issues for N rounds | Recommended: N=2 rounds | opencode-review review.md:56-60 |
+| **Disagreement Resolution** | Majority vote vs. Referee agent vs. Human escalation | Referee for Low/Med; human for High | agentic-code-review design |
+| **Convergence Metric** | No new High/Med issues for N rounds | Recommended: N=2 rounds | agentic-code-review review.md:56-60 |
 
 **Implementation Pattern (Python):**
 ```python
@@ -144,7 +144,7 @@ def adversarial_review(code):
 **Pattern:** Maintain evolving document (markdown) with structured sections → edit in-place across rounds → track convergence via diff analysis.
 
 **Production Examples:**
-- **opencode-review:** docs/opencode/review/_current.md (scratch) + timestamped snapshots
+- **agentic-code-review:** docs/code-review/review/_current.md (scratch) + timestamped snapshots
 - **LangGraph State:** Graph state persists across turns; checkpoints enable rollback
 - **CrewAI:** Explicit state management for multi-agent memory
 
@@ -152,12 +152,12 @@ def adversarial_review(code):
 
 | Aspect | Options | Recommendation | Source |
 |--------|---------|----------------|---------|
-| **Storage Format** | Markdown vs. JSON vs. Structured DB | Markdown for human-readable; JSON for programmatic parsing | opencode-review practice |
+| **Storage Format** | Markdown vs. JSON vs. Structured DB | Markdown for human-readable; JSON for programmatic parsing | agentic-code-review practice |
 | **Update Strategy** | Full rewrite vs. In-place edit (diff) | In-place edit for large artifacts (>1000 lines) | Edit tool efficiency |
 | **Versioning** | Timestamp vs. Content hash vs. Git commit | Git commit for full provenance; content hash for intermediate snapshots | Industry practice |
 | **Conflict Resolution** | Last-write-wins vs. Merge strategy | Merge strategy with explicit conflict markers | git merge semantics |
 
-**Template Structure (from opencode-review):**
+**Template Structure (from agentic-code-review):**
 ```markdown
 # Title
 ## Scope
@@ -169,14 +169,14 @@ def adversarial_review(code):
 ## Verification checklist
 ```
 
-**Actionable Improvements for opencode-review:**
+**Actionable Improvements for agentic-code-review:**
 
 1. **Add content hashing:**
    ```python
    import hashlib
    def snapshot_artifact(content):
        hash_id = hashlib.sha256(content.encode()).hexdigest()[:8]
-       path = f"docs/opencode/review/.snapshots/{hash_id}.md"
+       path = f"docs/code-review/review/.snapshots/{hash_id}.md"
        write(path, content)
        return hash_id
    ```
@@ -204,7 +204,7 @@ def adversarial_review(code):
 **Pattern:** Iterate until predefined stopping condition (no new findings, fixed rounds, user approval) OR runtime limit.
 
 **Production Examples:**
-- **opencode-review power mode:** `power=true` iterates until no new High/Med issues
+- **agentic-code-review power mode:** `power=true` iterates until no new High/Med issues
 - **LangGraph cycles:** Conditional edges enable loops with termination logic
 - **AutoGen:** Max rounds + user approval gates
 
@@ -212,13 +212,13 @@ def adversarial_review(code):
 
 | Condition | When to Use | Pros | Cons | Source |
 |-----------|-------------|------|------|---------|
-| **No new High/Med for N rounds** | Production reviews | High confidence in coverage | May miss Low-priority issues | opencode-review review.md |
+| **No new High/Med for N rounds** | Production reviews | High confidence in coverage | May miss Low-priority issues | agentic-code-review review.md |
 | **User approval checkpoint** | High-stakes changes | Human judgment for edge cases | Adds latency | Anthropic human-in-the-loop |
 | **Fixed round count** | Time-boxed tasks | Predictable cost | May stop early or overshoot | Default in most frameworks |
-| **No changes at any severity (2x)** | Complete convergence | Exhaustive | Expensive; rare in practice | opencode-review research.md:71-72 |
+| **No changes at any severity (2x)** | Complete convergence | Exhaustive | Expensive; rare in practice | agentic-code-review research.md:71-72 |
 | **Runtime/token limit** | Cost control | Hard cap on runaway loops | May produce incomplete results | Industry practice |
 
-**Recommended Implementation for opencode-review:**
+**Recommended Implementation for agentic-code-review:**
 
 ```python
 class ConvergenceDetector:
@@ -240,7 +240,7 @@ class ConvergenceDetector:
         return self.no_change_count >= self.patience
 ```
 
-**Low-Priority Polish Pass (from opencode-review research.md:69-73):**
+**Low-Priority Polish Pass (from agentic-code-review research.md:69-73):**
 - After High/Med convergence, ask user:
   - "No (stop)"
   - "Yes (all Low)"
@@ -266,18 +266,18 @@ class ConvergenceDetector:
 **Production Examples:**
 - **Anthropic computer use:** Agent proposes bash commands; user must approve each
 - **CodeRabbit:** Bot comments on PR; user can request changes via `@coderabbitai ...`
-- **opencode-review question tool:** `question(prompt, options)` gates decisions
+- **agentic-code-review question tool:** `question(prompt, options)` gates decisions
 
 **Key Design Decisions:**
 
 | Aspect | Options | Recommendation | Source |
 |--------|---------|----------------|---------|
 | **Approval Granularity** | Per-action vs. Per-round vs. Final only | Per-action for High-severity; per-round for Med; final only for Low | Anthropic blog |
-| **Feedback Mechanism** | Accept/Reject vs. Free-form comment vs. Structured options | Structured options for programmatic handling; free-form for nuanced feedback | opencode-review question tool |
+| **Feedback Mechanism** | Accept/Reject vs. Free-form comment vs. Structured options | Structured options for programmatic handling; free-form for nuanced feedback | agentic-code-review question tool |
 | **Timeout Handling** | Block indefinitely vs. Default action vs. Escalate | Default to safe action (e.g., reject) after timeout | Production safety |
 | **Learning from Feedback** | One-shot vs. Persistent memory | Persistent memory for recurring patterns; one-shot for edge cases | CrewAI memory patterns |
 
-**Implementation Pattern (from opencode-review):**
+**Implementation Pattern (from agentic-code-review):**
 ```python
 # In .opencode/agents/review.md permission block:
 permission:
@@ -296,7 +296,7 @@ if issue.severity == "High":
         issue = refine_with_guidance(issue, user_guidance)
 ```
 
-**Actionable Improvements for opencode-review:**
+**Actionable Improvements for agentic-code-review:**
 
 1. **Add severity-based auto-gating:**
    - High: Require explicit approval before ANY edits
@@ -321,7 +321,7 @@ if issue.severity == "High":
 
 **Pattern:** Explicit allow/deny lists per agent, per tool category, per file path.
 
-**opencode-review Implementation (review.md:6-22):**
+**agentic-code-review Implementation (review.md:6-22):**
 ```yaml
 permission:
   "*": deny                    # Default deny-all
@@ -335,7 +335,7 @@ permission:
   grep: allow                  # Can search content
   edit:
     "*": deny
-    "docs/opencode/review/**": allow  # Can only edit review artifacts
+    "docs/code-review/review/**": allow  # Can only edit review artifacts
   bash: deny                   # No shell access
 ```
 
@@ -447,7 +447,7 @@ def replace_lines(filepath: str, start_line: int, end_line: int, new_content: st
 
 **Production Examples:**
 - **Literary translation (Anthropic):** Translator LLM + Critic LLM for nuance
-- **opencode-review:** Reviewer proposes fixes → Critic evaluates → Referee resolves
+- **agentic-code-review:** Reviewer proposes fixes → Critic evaluates → Referee resolves
 
 **Key Design Decisions:**
 
@@ -477,7 +477,7 @@ def evaluator_optimizer_loop(task, max_rounds=5):
 
 ---
 
-## 5-10 Actionable Improvements for opencode-review
+## 5-10 Actionable Improvements for agentic-code-review
 
 ### Priority 1: Critical (Implement First)
 
@@ -492,7 +492,7 @@ def evaluator_optimizer_loop(task, max_rounds=5):
    - **What:** Format: `{file_hash}:{line_start}-{line_end}:{severity_initial}`
    - **Why:** Prevents duplicate findings across rounds; enables precise tracking
    - **How:** Add `generate_issue_id(file, line, severity)` function; store in artifact
-   - **Files to modify:** `docs/opencode/review/_current.md` template
+   - **Files to modify:** `docs/code-review/review/_current.md` template
    - **Expected impact:** 30-50% reduction in redundant work
 
 3. **Enhance tool documentation with examples and error-proofing:**
@@ -566,11 +566,11 @@ def evaluator_optimizer_loop(task, max_rounds=5):
 | **Infinite loops** | Agent repeats same action indefinitely | Missing termination condition OR tool errors not surfaced | Add max round limit; surface tool errors explicitly | Industry practice |
 | **Over-decomposition** | High latency, minimal quality improvement | Orchestrator splits tasks too finely | Test granularity: 3-7 subtasks per task is optimal | Production tuning |
 | **False consensus** | Reviewers agree on incorrect findings | Shared training biases OR prompt leakage | Use different base models (Claude + GPT) OR drastically different prompts | CodeRabbit practice |
-| **Prompt drift** | Agent behavior changes subtly across rounds | Artifact format inconsistency confuses model | Enforce strict template structure; validate each round | opencode-review design |
+| **Prompt drift** | Agent behavior changes subtly across rounds | Artifact format inconsistency confuses model | Enforce strict template structure; validate each round | agentic-code-review design |
 | **Tool selection errors** | Agent picks wrong tool 20%+ of time | Poor tool documentation OR too many similar tools | Reduce tool count; improve descriptions; add examples | Anthropic Appendix 2 |
 | **Approval fatigue** | User approves blindly after 5+ interruptions | Too many low-value approval requests | Implement severity-based auto-gating (see Priority 2 #5) | UX research |
 | **Stale sources** | Research cites outdated information | No recency check OR web search disabled | Add date filters to searches; prefer docs with "Last updated" metadata | Best practice |
-| **Premature convergence** | Agent stops before finding subtle issues | Threshold too low OR patience too short | Increase patience (2 → 3 rounds) OR add Low polish pass | opencode-review design |
+| **Premature convergence** | Agent stops before finding subtle issues | Threshold too low OR patience too short | Increase patience (2 → 3 rounds) OR add Low polish pass | agentic-code-review design |
 
 ---
 
@@ -634,7 +634,7 @@ def evaluator_optimizer_loop(task, max_rounds=5):
 | CodeRabbit | GitHub repo | https://github.com/coderabbitai/ai-pr-reviewer | Multi-model review (GPT-3.5 + GPT-4); incremental review | Feb 9, 2026 |
 | AutoGen Paper | arXiv | https://arxiv.org/abs/2308.08155 | Multi-agent conversation framework; evaluation on diverse tasks | Feb 9, 2026 |
 | Anthropic: Building Effective Agents | Blog post | https://www.anthropic.com/research/building-effective-agents | **Critical:** ACI design; workflows vs. agents; SWE-bench case study | Feb 9, 2026 |
-| opencode-review (current repo) | Local files | `.opencode/agents/review.md`, `research.md` | Existing orchestrator design; permission model; convergence rules | Feb 9, 2026 |
+| agentic-code-review (current repo) | Local files | `.opencode/agents/review.md`, `research.md` | Existing orchestrator design; permission model; convergence rules | Feb 9, 2026 |
 
 **Note:** All URLs verified accessible as of Feb 9, 2026. For papers, check arXiv for latest versions. For GitHub repos, refer to main/master branch unless otherwise noted.
 
@@ -648,9 +648,9 @@ def evaluator_optimizer_loop(task, max_rounds=5):
 | **CrewAI** | Role-based crews | Shared memory | Fixed rounds | Manual checkpoints | Medium | Low (high-level API) |
 | **AutoGen** | Conversational agents | Message history | User approval | Built-in | Medium | Medium |
 | **MetaGPT** | SOP-based roles | Structured docs | Fixed process | Limited | Low (research-focused) | High |
-| **opencode-review** | Orchestrator-worker, Adversarial | Markdown artifact | Diff-based + rounds | question tool | High (permission model) | Low (simple agents) |
+| **agentic-code-review** | Orchestrator-worker, Adversarial | Markdown artifact | Diff-based + rounds | question tool | High (permission model) | Low (simple agents) |
 
-**Recommendation:** opencode-review's pattern is closest to production-ready due to explicit permission model, simple orchestration, and clear artifact management. Primary gaps: content-addressed snapshots, tool documentation rigor, and structured issue tracking.
+**Recommendation:** agentic-code-review's pattern is closest to production-ready due to explicit permission model, simple orchestration, and clear artifact management. Primary gaps: content-addressed snapshots, tool documentation rigor, and structured issue tracking.
 
 ---
 
